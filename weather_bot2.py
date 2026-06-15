@@ -3,6 +3,7 @@ import os
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import CommandStart
 import aiohttp
+from aiohttp import web  # Импортируем веб-модуль для обмана Render
 
 bot = Bot(token=os.getenv("BOT_TOKEN"))
 dp = Dispatcher()
@@ -78,10 +79,30 @@ async def get_weather(message: types.Message):
         await message.answer("Что-то пошло не так при запросе к серверу погоды.")
 
 
+
+async def handle(request):
+    """Возвращает простой текст, чтобы сервер Render видел, что 'сайт' живой"""
+    return web.Response(text="Бот успешно запущен и работает в режиме Web Service!")
+
+
 async def main():
+
+    app = web.Application()
+    app.router.add_get('/', handle)
+
+    port = int(os.environ.get("PORT", 8080))
+    
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, '0.0.0.0', port)
+
     await bot.delete_webhook(drop_pending_updates=True)
-    print("Бот запущен на ультра-стабильном API!")
-    await dp.start_polling(bot)
+    print(f"Сервер слушает порт {port}. Бот запущен на ультра-стабильном API!")
+
+    await asyncio.gather(
+        site.start(),
+        dp.start_polling(bot)
+    )
 
 
 if __name__ == "__main__":
