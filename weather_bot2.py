@@ -3,7 +3,7 @@ import os
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import CommandStart
 import aiohttp
-from aiohttp import web  # Импортируем веб-модуль для обмана Render
+from aiohttp import web
 
 bot = Bot(token=os.getenv("BOT_TOKEN"))
 dp = Dispatcher()
@@ -25,6 +25,7 @@ async def get_weather(message: types.Message):
 
     try:
         async with aiohttp.ClientSession() as session:
+            # 1. Ищем координаты города
             geocode_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1&language=ru"
             async with session.get(geocode_url) as geo_resp:
                 geo_data = await geo_resp.json()
@@ -39,18 +40,20 @@ async def get_weather(message: types.Message):
                 city_name = result.get("name", city)
                 country = result.get("country", "")
 
-            weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current_weather=true"
+            # 2. Запрашиваем погоду через НОВОЕ API Open-Meteo
+            weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code"
             async with session.get(weather_url) as weather_resp:
                 weather_data = await weather_resp.json()
 
-                if "current_weather" not in weather_data:
+                # Проверяем новый ключ 'current' в ответе сервера
+                if "current" not in weather_data:
                     await message.answer("Ошибка при получении данных о погоде.")
                     return
 
-                current = weather_data["current_weather"]
-                temp = current["temperature"]
+                current = weather_data["current"]
+                temp = current["temperature_2m"]  # В новом API ключ называется так
+                weather_code = current["weather_code"]  # И здесь появилось подчеркивание
 
-                weather_code = current["weathercode"]
                 codes = {
                     0: "Ясно ☀️",
                     1: "Преимущественно ясно 🌤️",
@@ -75,18 +78,17 @@ async def get_weather(message: types.Message):
                 await message.answer(resp_msg)
 
     except Exception as e:
-        print(f"Ошибка: {e}")
+        print(f"Ошибка в get_weather: {e}")
         await message.answer("Что-то пошло не так при запросе к серверу погоды.")
 
 
+# --- Секция заглушки для Render (Health Check) ---
 
 async def handle(request):
-    """Возвращает простой текст, чтобы сервер Render видел, что 'сайт' живой"""
     return web.Response(text="Бот успешно запущен и работает в режиме Web Service!")
 
 
 async def main():
-
     app = web.Application()
     app.router.add_get('/', handle)
 
